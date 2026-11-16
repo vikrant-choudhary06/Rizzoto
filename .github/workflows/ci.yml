@@ -26,6 +26,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm --filter api build
+      - run: pnpm --filter api cf:check
       - run: pnpm --filter web build
 
   e2e:
@@ -65,6 +66,19 @@ jobs:
           psql "$DATABASE_URL" -c 'CREATE DATABASE rizzoto_security'
           DATABASE_URL="$SECURITY_DATABASE_URL" pnpm --filter api db:deploy
           pnpm --filter api test:integration
+      - name: Workers integration tests with PostgreSQL
+        run: |
+          cat > apps/api/.dev.vars <<EOF
+          DATABASE_URL=$SECURITY_DATABASE_URL
+          WEB_URL=http://localhost:3000
+          OTP_SECRET=workers-ci-only-secret-not-used-anywhere-else
+          RESEND_API_KEY=re_ci_no_delivery
+          MAIL_FROM=Rizzoto <login@example.invalid>
+          EOF
+          pnpm --filter api cf:build
+          (cd apps/api && node node_modules/wrangler/bin/wrangler.js dev --port 8790 --ip 127.0.0.1 --local > ../../worker.log 2>&1 &)
+          npx --yes wait-on -t 60000 http-get://127.0.0.1:8790/api/health
+          pnpm --filter api test:workers
       - run: pnpm --filter web exec playwright install --with-deps chromium
       - name: Start servers
         run: |
@@ -81,7 +95,7 @@ jobs:
         env:
           CI: 'true'
       - if: failure()
-        run: tail -n 100 api.log web.log
+        run: tail -n 100 api.log web.log worker.log
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

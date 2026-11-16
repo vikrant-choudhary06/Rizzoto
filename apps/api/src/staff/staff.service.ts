@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import bcrypt from 'bcryptjs';
+import { PasswordService } from '../auth/password.service';
 import { SessionsService } from '../auth/sessions.service';
 import type { AuthUser } from '../auth/decorators';
 import { PrismaService } from '../prisma/prisma.service';
@@ -34,6 +34,7 @@ type StaffRow = Prisma.UserGetPayload<{ select: typeof staffSelect }>;
 export class StaffService {
   constructor(
     private prisma: PrismaService,
+    private passwords: PasswordService,
     private sessions: SessionsService,
   ) {}
 
@@ -59,8 +60,8 @@ export class StaffService {
       email: input.email,
       roleId: input.roleId,
       allOutlets: input.allOutlets ?? false,
-      passwordHash: input.password ? await bcrypt.hash(input.password, 10) : null,
-      pinHash: input.pin ? await bcrypt.hash(input.pin, 10) : null,
+      passwordHash: input.password ? await this.passwords.hash(input.password) : null,
+      pinHash: input.pin ? await this.passwords.hash(input.pin) : null,
     };
 
     // Employee codes are sequential per business (E001, E002...). Retry if two
@@ -120,8 +121,8 @@ export class StaffService {
           roleId: input.roleId,
           status: input.status,
           allOutlets: input.allOutlets,
-          passwordHash: input.password ? await bcrypt.hash(input.password, 10) : undefined,
-          pinHash: input.pin ? await bcrypt.hash(input.pin, 10) : undefined,
+          passwordHash: input.password ? await this.passwords.hash(input.password) : undefined,
+          pinHash: input.pin ? await this.passwords.hash(input.pin) : undefined,
           ...(input.password && { passwordFailures: 0, passwordLockedAt: null }),
           ...(input.pin && { pinFailures: 0, pinLockedAt: null }),
           outlets: input.outletIds ? outletLinks(tenantId, input.outletIds) : undefined,

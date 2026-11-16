@@ -5,6 +5,11 @@
 **/*.tsbuildinfo
 **/.env
 **/.env.local
+**/.dev.vars
+**/.dev.vars.*
+**/.worker
+**/.wrangler
+**/generated
 **/test-results
 **/playwright-report
 .git

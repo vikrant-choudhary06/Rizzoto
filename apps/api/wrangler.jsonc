@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "rizzoto-api",
+  "main": ".worker/index.mjs",
+  "compatibility_date": "2026-10-13",
+  "compatibility_flags": ["nodejs_compat", "enable_nodejs_http_server_modules"],
+  "workers_dev": true,
+  "durable_objects": {
+    "bindings": [
+      { "name": "API", "class_name": "ApiObject" },
+      { "name": "RATE_LIMITS", "class_name": "RateLimitObject" },
+      { "name": "OUTLET_EVENTS", "class_name": "OutletEventsObject" },
+    ],
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["ApiObject", "RateLimitObject", "OutletEventsObject"] },
+  ],
+  "triggers": { "crons": ["30 22 * * *"] },
+  "observability": { "enabled": true },
+  "vars": { "NODE_ENV": "production", "WEB_URL": "https://rizzoto.vikrant.sbs" },
+}

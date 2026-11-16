@@ -4,6 +4,7 @@ require('reflect-metadata');
 const { Module, ValidationPipe } = require('@nestjs/common');
 const { NestFactory, APP_GUARD, Reflector } = require('@nestjs/core');
 const { StaffService } = require('../dist/staff/staff.service');
+const { PasswordService } = require('../dist/auth/password.service');
 const { StaffController } = require('../dist/staff/staff.controller');
 const { AuthGuard } = require('../dist/auth/auth.guard');
 const { DEFAULT_ROLES, ALL_PERMISSIONS } = require('@pos/shared');
@@ -108,7 +109,7 @@ function fixture({
       calls.push(['sessions.revoke', id]);
     },
   };
-  return { service: new StaffService(prisma, sessions), calls, target, role };
+  return { service: new StaffService(prisma, new PasswordService(), sessions), calls, target, role };
 }
 
 async function denied(operation, f, status = 403) {

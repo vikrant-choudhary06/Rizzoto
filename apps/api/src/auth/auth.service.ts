@@ -1,5 +1,5 @@
 import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
-import bcrypt from 'bcryptjs';
+import { PasswordService } from './password.service';
 import { randomToken, sha256 } from '../common/crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthUser } from './decorators';
@@ -14,6 +14,7 @@ const PASSWORD_LOCK_MS = 5 * 60_000;
 export class AuthService {
   constructor(
     private prisma: PrismaService,
+    private passwords: PasswordService,
     private otp: OtpService,
     private sessions: SessionsService,
   ) {}
@@ -79,7 +80,7 @@ export class AuthService {
         const locked = account.passwordLockedAt;
         if (locked && Date.now() - locked.getTime() < PASSWORD_LOCK_MS) return null;
 
-        if (!(await bcrypt.compare(input.password, account.passwordHash))) {
+        if (!(await this.passwords.compare(input.password, account.passwordHash))) {
           const failures = locked ? 1 : account.passwordFailures + 1;
           await tx.user.update({
             where: { id: account.id },

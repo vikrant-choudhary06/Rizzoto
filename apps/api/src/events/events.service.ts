@@ -16,6 +16,8 @@ import {
 } from 'rxjs';
 import { AuthUser } from '../auth/decorators';
 import { SessionsService } from '../auth/sessions.service';
+import { workerContext } from '../platform/worker-context';
+import { outletEvents } from '../platform/outlet-events';
 
 export type OutletEvent = {
   outletId: string;
@@ -24,8 +26,7 @@ export type OutletEvent = {
 };
 
 /**
- * In-process pub/sub for live screens (POS, kitchen display). Good for a
- * single API instance; swap the emitter for Redis pub/sub when scaling out.
+ * Node serves SSE in process; Workers publish shared outlet invalidations.
  */
 @Injectable()
 export class EventsService {
@@ -36,6 +37,15 @@ export class EventsService {
   constructor(private sessions: SessionsService) {}
 
   emit(event: OutletEvent) {
+    const context = workerContext();
+    if (context) {
+      context.waitUntil(
+        outletEvents(event.outletId, event.type).catch(() => {
+          console.error('Could not publish outlet invalidation');
+        }),
+      );
+      return;
+    }
     this.bus.emit('event', event);
   }
 

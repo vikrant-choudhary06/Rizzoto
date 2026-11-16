@@ -18,6 +18,7 @@ test('offline authorization ends within 12 hours and never outlives the cloud se
     },
     {},
     {},
+    {},
   );
   const now = Date.now();
   const auth = {

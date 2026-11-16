@@ -14,8 +14,7 @@ const KEYS: Record<Exclude<Event['type'], 'ping'>, string[][]> = {
 };
 
 /**
- * Listens to the outlet's server-sent events and refetches whatever changed,
- * so every till and the kitchen screen stay in step without polling.
+ * Node uses SSE; Workers use shared invalidation markers with bounded polling.
  */
 export function useLive(outletId: string | undefined, onEvent?: (e: Event) => void) {
   const queryClient = useQueryClient();
@@ -28,6 +27,42 @@ export function useLive(outletId: string | undefined, onEvent?: (e: Event) => vo
     let retry: ReturnType<typeof setTimeout>;
     let closed = false;
     let reconnecting = false;
+    const abort = new AbortController();
+    let versions: Record<string, string> | undefined;
+    let lastRefresh = Date.now();
+
+    const poll = async () => {
+      let delay = 5000;
+      try {
+        if (document.visibilityState === 'hidden' || !navigator.onLine) return;
+        const response = await fetch(`/api/events/poll?outletId=${encodeURIComponent(outletId)}`, {
+          signal: AbortSignal.any([abort.signal, AbortSignal.timeout(10_000)]),
+          cache: 'no-store',
+        });
+        if (response.status === 401 || response.status === 403) {
+          closed = true;
+          return;
+        }
+        if (!response.ok) throw new Error('Live updates unavailable');
+        const next = (await response.json()) as Record<string, string>;
+        for (const type of Object.keys(KEYS) as Exclude<Event['type'], 'ping'>[]) {
+          if (versions && next[type] !== versions[type]) {
+            for (const key of KEYS[type]) queryClient.invalidateQueries({ queryKey: key });
+            handler.current?.({ type });
+          }
+        }
+        // Recover from a missed publication or a period spent offline/backgrounded.
+        if (!versions || Date.now() - lastRefresh >= 60_000) {
+          queryClient.invalidateQueries();
+          lastRefresh = Date.now();
+        }
+        versions = next;
+      } catch {
+        delay = 15_000;
+      } finally {
+        if (!closed) retry = setTimeout(poll, delay);
+      }
+    };
 
     const connect = () => {
       source = new EventSource(`/api/events?outletId=${outletId}`);
@@ -48,10 +83,28 @@ export function useLive(outletId: string | undefined, onEvent?: (e: Event) => vo
         reconnecting = false;
       };
     };
-    connect();
+    const start = async () => {
+      try {
+        const response = await fetch('/api/events/transport', {
+          signal: AbortSignal.any([abort.signal, AbortSignal.timeout(10_000)]),
+          cache: 'no-store',
+        });
+        if (response.status === 401 || response.status === 403) return;
+        if (!response.ok) throw new Error('Transport unavailable');
+        const { transport } = await response.json();
+        if (!closed) {
+          if (transport === 'poll') void poll();
+          else connect();
+        }
+      } catch {
+        if (!closed) retry = setTimeout(start, 5000);
+      }
+    };
+    void start();
 
     return () => {
       closed = true;
+      abort.abort();
       clearTimeout(retry);
       source?.close();
     };

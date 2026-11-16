@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
-import bcrypt from 'bcryptjs';
+import { PasswordService } from '../auth/password.service';
 import { AuthUser } from '../auth/decorators';
 import { ClientMeta, SessionsService } from '../auth/sessions.service';
 import { BusinessService } from '../business/business.service';
@@ -15,6 +15,7 @@ const LOCK_MINUTES = 5;
 export class DevicesService {
   constructor(
     private prisma: PrismaService,
+    private passwords: PasswordService,
     private business: BusinessService,
     private sessions: SessionsService,
     private audit: AuditService,
@@ -141,7 +142,7 @@ export class DevicesService {
           return null;
         }
 
-        const ok = await bcrypt.compare(pin, user.pinHash);
+        const ok = await this.passwords.compare(pin, user.pinHash);
         if (!ok) {
           const failures = user.pinLockedAt ? 1 : user.pinFailures + 1;
           await tx.user.update({
