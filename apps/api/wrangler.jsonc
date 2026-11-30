@@ -20,11 +20,12 @@
   "vars": {
     "NODE_ENV": "production",
     "WEB_URL": "https://rizzoto.vikrant.sbs",
-    // Durable Objects start near the Supabase database (ap-southeast-2, Sydney).
+    // Durable Objects start near the Supabase database (ap-south-1, Mumbai).
     // Change with the database region: apac, oc, weur, enam, ...
-    "DO_LOCATION_HINT": "oc",
+    "DO_LOCATION_HINT": "apac",
   },
-  // Pooled connections to the same Supabase database (session pooler, caching
-  // disabled so the POS never reads stale data). Replaces DATABASE_URL.
-  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "b06f33ef8db64661a1e92041d1e49e64" }],
+  // Pooled connections to the Supabase database in Mumbai (rizzoto-mumbai,
+  // session pooler, caching disabled so the POS never reads stale data).
+  // Replaces DATABASE_URL.
+  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "74f0918e97014bed87812092a6bd0de5" }],
 }
