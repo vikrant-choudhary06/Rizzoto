@@ -1,13 +1,18 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "rizzoto-web",
-  "main": ".open-next/worker.js",
+  // Wraps .open-next/worker.js and sends /api to the API Worker (see the file).
+  "main": "cloudflare-worker.mjs",
   "compatibility_date": "2026-09-01",
   "compatibility_flags": ["nodejs_compat"],
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
-  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "rizzoto-web" }],
+  "services": [
+    { "binding": "WORKER_SELF_REFERENCE", "service": "rizzoto-web" },
+    // Deploy apps/api (Worker "rizzoto-api") before this one.
+    { "binding": "API", "service": "rizzoto-api" }
+  ],
   "observability": { "enabled": true }
 }

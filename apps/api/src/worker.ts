@@ -1,5 +1,5 @@
 import { handleAsNodeRequest } from 'cloudflare:node';
-import { withWorkerContext, type WorkerBindings } from './platform/worker-context';
+import { databaseUrl, withWorkerContext, type WorkerBindings } from './platform/worker-context';
 import type { INestApplication } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 export { RateLimitObject } from './platform/rate-limit';
@@ -21,6 +21,7 @@ function initialize(env: WorkerBindings) {
     ] as const) {
       process.env[name] = env[name];
     }
+    process.env.DATABASE_URL = databaseUrl(env);
     const { createApplication } = await import('./bootstrap');
     const app = await createApplication(true);
     await app.listen(4000);

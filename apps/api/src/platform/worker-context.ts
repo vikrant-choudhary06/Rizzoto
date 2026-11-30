@@ -16,6 +16,8 @@ export interface WorkerBindings {
   RESEND_API_KEY: string;
   MAIL_FROM: string;
   NODE_ENV?: string;
+  /** Optional Hyperdrive binding; when present it replaces DATABASE_URL. */
+  HYPERDRIVE?: { connectionString: string };
   API: ObjectNamespace;
   RATE_LIMITS: ObjectNamespace;
   OUTLET_EVENTS: ObjectNamespace;
@@ -48,12 +50,15 @@ export async function withWorkerContext<T>(
   });
 }
 
+export const databaseUrl = (env: WorkerBindings) =>
+  env.HYPERDRIVE?.connectionString ?? env.DATABASE_URL;
+
 function requestDatabase() {
   const context = workerContext();
   if (!context) throw new Error('Database access requires an active Worker invocation');
   context.database ??= new PrismaClient({
     adapter: new PrismaPg({
-      connectionString: context.env.DATABASE_URL,
+      connectionString: databaseUrl(context.env),
       max: 2,
       connectionTimeoutMillis: 5_000,
       idleTimeoutMillis: 5_000,

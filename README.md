@@ -206,30 +206,84 @@ Back up the database daily, for example:
 docker compose -f docker-compose.prod.yml exec postgres pg_dump -U pos pos | gzip > backup-$(date +%F).sql.gz
 ```
 
-### Website on Cloudflare
+### Everything on Cloudflare (no server)
 
-The web app can also run on Cloudflare Workers (through the OpenNext adapter) while the API
-and Postgres stay on a server. Every page is static, so the Worker mostly serves files and
-forwards `/api/*` to the API.
+The whole app runs on Cloudflare Workers with Postgres on Supabase (or Neon). Nothing has to
+stay running on a VPS.
 
-1. Host the API somewhere with Postgres (the Docker setup above without the `web` service, or
-   any Node host). Set its `WEB_URL` to the site's address, e.g. `https://rizzoto.in`, or the
-   API will refuse writes from the site.
-2. In GitHub → Settings → Secrets and variables → Actions add the secrets
-   `CLOUDFLARE_API_TOKEN` (template "Edit Cloudflare Workers") and `CLOUDFLARE_ACCOUNT_ID`,
-   and the variable `API_URL` (the API's public address). `API_URL` is baked in at build time.
-3. Push to `main`. `.github/workflows/deploy-web.yml` builds and deploys the `rizzoto-web`
-   Worker. Then add your domain under the Worker's Settings → Domains & Routes.
-
-By hand, from Linux, macOS or WSL (the build needs symlinks, which Windows blocks):
-
-```bash
-npx wrangler login
-API_URL=https://api.rizzoto.in pnpm --filter web cf:build
-pnpm --filter web cf:deploy
+```
+browser / counter PC ──> rizzoto-web Worker ──(service binding, /api/*)──> rizzoto-api Worker ──> Supabase
+                         (OpenNext, pages)                                  (Nest + Prisma in Durable Objects)
 ```
 
-`pnpm --filter web cf:preview` runs the built Worker locally on port 8787.
+The web Worker ([apps/web/cloudflare-worker.mjs](apps/web/cloudflare-worker.mjs)) passes
+`/api/*` to the API Worker over a service binding, so the browser only ever talks to one
+domain (first-party cookies) and the API sees each visitor's real IP for rate limits.
+Desktop counters use the same web address. Details and Free-plan limits are covered in
+[apps/api/CLOUDFLARE.md](apps/api/CLOUDFLARE.md).
+
+**One-time setup** (Linux, macOS or WSL; the web build needs symlinks, which Windows blocks):
+
+1. **Database.** Create a Supabase project (or reuse the old one). From its Connect dialog,
+   copy the *transaction pooler* URL (port 6543) for the app and the *session pooler/direct*
+   URL for migrations. Apply the schema with the direct URL:
+
+   ```bash
+   DATABASE_URL='<direct-or-session-url>' pnpm --filter api db:deploy
+   ```
+
+   To move data off the old VPS, `pg_dump` it before the server goes away and restore it into
+   Supabase with `psql`. The migrations are the same, so the dump fits as is.
+
+2. **Your domain.** In `apps/api/wrangler.jsonc` set `WEB_URL` to the exact address the site
+   will use, e.g. `https://rizzoto.example.com` (or `https://rizzoto-web.<account>.workers.dev`
+   until a domain is attached). The API rejects writes from any other origin.
+
+3. **API Worker.** Sign in to Cloudflare, add secrets (each command prompts for the value), and
+   deploy:
+
+   ```bash
+   cd apps/api
+   npx wrangler login
+   npx wrangler secret put DATABASE_URL      # transaction pooler URL, ?sslmode=verify-full
+   npx wrangler secret put OTP_SECRET        # random, 32+ chars: openssl rand -base64 48
+   npx wrangler secret put RESEND_API_KEY    # login codes are emailed via Resend
+   npx wrangler secret put MAIL_FROM         # e.g. Rizzoto <login@your-verified-domain>
+   cd ../.. && pnpm --filter api cf:deploy
+   ```
+
+   If the database connection fails with a TLS/certificate error, put
+   [Hyperdrive](https://developers.cloudflare.com/hyperdrive/) in front of Supabase (it accepts
+   Supabase's CA certificate) and add it to `apps/api/wrangler.jsonc` as
+   `"hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<id>" }]`. The API then uses it instead
+   of `DATABASE_URL`.
+
+4. **Web Worker** (deploy after the API; it binds to `rizzoto-api`):
+
+   ```bash
+   pnpm --filter web cf:build
+   pnpm --filter web cf:deploy
+   ```
+
+5. **Domain.** In the Cloudflare dashboard → Workers → `rizzoto-web` → Settings → Domains &
+   Routes, add your custom domain. The API Worker needs no domain of its own.
+
+6. **Check.** Open `https://<your-domain>/api/health` (should be `{"status":"ok",...}`), sign
+   in with an email code, create an order on the POS and see it on the kitchen screen.
+   Point installed desktop apps at the new address in their settings.
+
+**Automatic deploys.** Add the GitHub Actions secrets `CLOUDFLARE_API_TOKEN` (template "Edit
+Cloudflare Workers") and `CLOUDFLARE_ACCOUNT_ID`, plus optional `MIGRATION_DATABASE_URL` (the
+direct URL) to run migrations first. Every push to `main` that touches the app then runs
+`.github/workflows/deploy-cloudflare.yml`: migrations → API → web.
+
+**Local run of the Cloudflare setup** (both Workers together, against a local Postgres):
+
+```bash
+cp apps/api/.dev.vars.example apps/api/.dev.vars    # point DATABASE_URL at the local database
+pnpm --filter api cf:build && pnpm --filter web cf:build
+cd apps/web && npx wrangler dev -c wrangler.jsonc -c ../api/wrangler.jsonc --port 8788
+```
 
 ## How things fit together
 

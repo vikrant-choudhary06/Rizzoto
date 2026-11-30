@@ -106,14 +106,20 @@ with a real Resend key and verified sender.
    and quota measurements.
 5. When staging passes, `pnpm --filter api cf:deploy` publishes the API. Its first
    migration creates the API, rate-limit and event namespaces. It does not alter
-   Supabase business data. Configure the custom domain
-   `rizzotoapi.vikrant.sbs` on that Worker after verifying its workers.dev URL.
-   No domain cutover has been performed by this change.
-6. Deploy the updated web client with its existing `API_URL` pointing to the
-   new API origin. `/api` stays same-origin in the browser through the existing
-   web proxy. Avoid caching authenticated API responses at Cloudflare/CDN level.
-   Verify CORS, cookies, OTP delivery, logout, staff scope and live updates on
-   the real domain before stopping the old backend.
+   Supabase business data.
+6. Deploy the web Worker (`pnpm --filter web cf:build && pnpm --filter web cf:deploy`)
+   and attach the public domain to it. Its entry, `apps/web/cloudflare-worker.mjs`,
+   forwards `/api/*` to this Worker over the `API` service binding, so the API needs
+   no domain of its own. Do not replace that binding with a plain `fetch` to the
+   API's URL: Cloudflare then reports the web Worker's IP as `cf-connecting-ip`,
+   and every visitor would share one rate-limit bucket. Avoid caching
+   authenticated API responses at Cloudflare/CDN level. Verify CORS, cookies, OTP
+   delivery, logout, staff scope and live updates on the real domain.
+
+If Workers cannot verify the database's TLS certificate, create a Hyperdrive
+configuration for the same database (uploading the provider's CA certificate) and
+add `"hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<id>" }]` to `wrangler.jsonc`.
+When that binding exists it replaces `DATABASE_URL`.
 
 For rollback, restore the API domain/proxy to the existing Node backend. The
 schema, session hashes, password hashes and API payloads remain compatible.

@@ -28,6 +28,7 @@ jobs:
       - run: pnpm --filter api build
       - run: pnpm --filter api cf:check
       - run: pnpm --filter web build
+      - run: pnpm --filter web cf:build
 
   e2e:
     runs-on: ubuntu-latest
