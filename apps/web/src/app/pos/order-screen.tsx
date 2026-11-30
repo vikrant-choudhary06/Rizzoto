@@ -116,18 +116,18 @@ export function OrderScreen({
     if (menu.outlet.settings.printKot) kots.forEach((k) => printHtml(kotHtml(k), 'kot'));
   };
 
+  // Drafts are cleared as soon as they are saved: until then the saved order
+  // already contains them, and the screen would count every new line twice.
   const sendKot = () =>
     run('kot', async () => {
-      const kots = await actions.sendKot(order, drafts);
-      setDrafts([]);
+      const kots = await actions.sendKot(await saveDrafts(), []);
       printKots(kots);
       toast.success(kots.length > 1 ? `${kots.length} KOTs sent` : `KOT #${kots[0].kotNo} sent`);
     });
 
   const printBill = () =>
     run('bill', async () => {
-      const { order: billed, kots } = await actions.bill(order, drafts);
-      setDrafts([]);
+      const { order: billed, kots } = await actions.bill(await saveDrafts(), []);
       printKots(kots);
       printHtml(billHtml(billed, { ...header, footer: menu.outlet.settings.billFooter }));
     });
@@ -384,7 +384,7 @@ export function OrderScreen({
                 variant="secondary"
                 size="lg"
                 className={cn(!can('bill.settle') && 'col-span-2')}
-                disabled={!hasUnsent || !editable}
+                disabled={!hasUnsent || !editable || (busy !== null && busy !== 'kot')}
                 loading={busy === 'kot'}
                 onClick={sendKot}
               >
@@ -396,7 +396,7 @@ export function OrderScreen({
                 variant="secondary"
                 size="lg"
                 className={cn(!can('order.take') && 'col-span-2')}
-                disabled={lineCount === 0}
+                disabled={lineCount === 0 || (busy !== null && busy !== 'bill')}
                 loading={busy === 'bill'}
                 onClick={printBill}
               >
@@ -407,7 +407,7 @@ export function OrderScreen({
               <Button
                 size="lg"
                 className="col-span-2"
-                disabled={lineCount === 0}
+                disabled={lineCount === 0 || (busy !== null && busy !== 'pay')}
                 loading={busy === 'pay'}
                 onClick={openPayment}
               >

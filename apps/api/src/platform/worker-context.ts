@@ -75,7 +75,8 @@ function requestDatabase() {
     adapter: new PrismaPg({
       connectionString: databaseUrl(context.env),
       max: 2,
-      connectionTimeoutMillis: 5_000,
+      // a new TLS connection to a far-away database can take several seconds
+      connectionTimeoutMillis: 10_000,
       idleTimeoutMillis: 5_000,
       statement_timeout: 20_000,
     }),
