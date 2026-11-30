@@ -24,4 +24,7 @@
     // Change with the database region: apac, oc, weur, enam, ...
     "DO_LOCATION_HINT": "oc",
   },
+  // Pooled connections to the same Supabase database (session pooler, caching
+  // disabled so the POS never reads stale data). Replaces DATABASE_URL.
+  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "b06f33ef8db64661a1e92041d1e49e64" }],
 }
