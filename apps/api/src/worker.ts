@@ -1,5 +1,10 @@
 import { handleAsNodeRequest } from 'cloudflare:node';
-import { databaseUrl, withWorkerContext, type WorkerBindings } from './platform/worker-context';
+import {
+  databaseUrl,
+  objectStub,
+  withWorkerContext,
+  type WorkerBindings,
+} from './platform/worker-context';
 import type { INestApplication } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 export { RateLimitObject } from './platform/rate-limit';
@@ -92,9 +97,9 @@ export default {
     const identity = headers.get('authorization') ?? headers.get('cookie') ?? ip;
     const shard = createHash('sha256').update(identity).digest()[0] % 16;
     try {
-      return await env.API.get(env.API.idFromName(`api-${shard}`)).fetch(
-        new Request(request, { headers }),
-      );
+      // API objects hold no state, so a new hint can simply use new names.
+      const name = env.DO_LOCATION_HINT ? `api-${env.DO_LOCATION_HINT}-${shard}` : `api-${shard}`;
+      return await objectStub(env.API, name, env).fetch(new Request(request, { headers }));
     } catch {
       return Response.json(
         { statusCode: 503, message: 'Service temporarily unavailable' },
@@ -105,13 +110,11 @@ export default {
   async scheduled(_event: unknown, env: WorkerBindings, execution: Execution) {
     execution.waitUntil(
       (async () => {
-        const response = await env.API.get(env.API.idFromName('cleanup')).fetch(
-          'https://cleanup.internal/',
-          {
-            method: 'POST',
-            headers: { 'x-rizzoto-internal-job': 'cleanup' },
-          },
-        );
+        const name = env.DO_LOCATION_HINT ? `cleanup-${env.DO_LOCATION_HINT}` : 'cleanup';
+        const response = await objectStub(env.API, name, env).fetch('https://cleanup.internal/', {
+          method: 'POST',
+          headers: { 'x-rizzoto-internal-job': 'cleanup' },
+        });
         if (!response.ok) throw new Error('Scheduled cleanup failed');
       })(),
     );

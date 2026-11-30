@@ -17,5 +17,11 @@
   ],
   "triggers": { "crons": ["30 22 * * *"] },
   "observability": { "enabled": true },
-  "vars": { "NODE_ENV": "production", "WEB_URL": "https://rizzoto.vikrant.sbs" },
+  "vars": {
+    "NODE_ENV": "production",
+    "WEB_URL": "https://rizzoto.vikrant.sbs",
+    // Durable Objects start near the Supabase database (ap-southeast-2, Sydney).
+    // Change with the database region: apac, oc, weur, enam, ...
+    "DO_LOCATION_HINT": "oc",
+  },
 }

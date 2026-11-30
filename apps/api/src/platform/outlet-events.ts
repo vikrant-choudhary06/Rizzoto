@@ -1,5 +1,5 @@
 import { ServiceUnavailableException } from '@nestjs/common';
-import { workerContext } from './worker-context';
+import { objectStub, workerContext } from './worker-context';
 
 const types = ['order', 'kot', 'table', 'shift', 'menu'] as const;
 type Versions = Partial<Record<(typeof types)[number], string>>;
@@ -38,13 +38,11 @@ export class OutletEventsObject {
 export async function outletEvents(outletId: string, type?: string): Promise<Versions> {
   const namespace = workerContext()?.env.OUTLET_EVENTS;
   if (!namespace) throw new ServiceUnavailableException('Live updates are unavailable');
-  const response = await namespace
-    .get(namespace.idFromName(outletId))
-    .fetch('https://outlet-events.internal/', {
-      method: type ? 'POST' : 'GET',
-      ...(type && { body: JSON.stringify({ type }) }),
-      signal: AbortSignal.timeout(3000),
-    });
+  const response = await objectStub(namespace, outletId).fetch('https://outlet-events.internal/', {
+    method: type ? 'POST' : 'GET',
+    ...(type && { body: JSON.stringify({ type }) }),
+    signal: AbortSignal.timeout(3000),
+  });
   if (!response.ok)
     throw new ServiceUnavailableException('Live updates are temporarily unavailable');
   return type ? {} : ((await response.json()) as Versions);

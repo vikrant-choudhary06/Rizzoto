@@ -1,6 +1,6 @@
 import { ServiceUnavailableException } from '@nestjs/common';
 import type { ThrottlerStorage } from '@nestjs/throttler';
-import { workerContext } from './worker-context';
+import { objectStub, workerContext } from './worker-context';
 
 type Counter = { hits: number; expires: number; blockedUntil: number };
 interface Storage {
@@ -58,13 +58,11 @@ export class WorkerRateLimitStorage implements ThrottlerStorage {
     const namespace = workerContext()?.env.RATE_LIMITS;
     if (!namespace) throw new ServiceUnavailableException('Request limiting is unavailable');
     try {
-      const response = await namespace
-        .get(namespace.idFromName(key))
-        .fetch('https://rate-limit.internal/', {
-          method: 'POST',
-          body: JSON.stringify({ ttl, limit, blockDuration }),
-          signal: AbortSignal.timeout(3000),
-        });
+      const response = await objectStub(namespace, key).fetch('https://rate-limit.internal/', {
+        method: 'POST',
+        body: JSON.stringify({ ttl, limit, blockDuration }),
+        signal: AbortSignal.timeout(3000),
+      });
       if (!response.ok) throw new Error('Rate limiter unavailable');
       return (await response.json()) as {
         totalHits: number;

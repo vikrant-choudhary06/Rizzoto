@@ -63,11 +63,10 @@ export class OnboardingService {
         },
       });
 
-      const roles = await Promise.all(
-        DEFAULT_ROLES.map((role) =>
-          tx.role.create({ data: { ...role, tenantId: tenant.id, isSystem: true } }),
-        ),
-      );
+      // one statement instead of one per role: each is a round trip to the database
+      const roles = await tx.role.createManyAndReturn({
+        data: DEFAULT_ROLES.map((role) => ({ ...role, tenantId: tenant.id, isSystem: true })),
+      });
       const ownerRole = roles.find((r) => r.name === 'Owner')!;
 
       await tx.outlet.create({

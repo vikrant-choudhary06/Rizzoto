@@ -2,11 +2,15 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../../generated/worker';
 import type { PrismaService } from '../prisma/prisma.service';
+import { TRANSACTION_OPTIONS } from './transaction-options';
 
 // Minimal binding surface keeps Node and Workers DOM types from conflicting.
 export interface ObjectNamespace {
   idFromName(name: string): unknown;
-  get(id: unknown): { fetch(url: string | Request, init?: RequestInit): Promise<Response> };
+  get(
+    id: unknown,
+    options?: { locationHint?: string },
+  ): { fetch(url: string | Request, init?: RequestInit): Promise<Response> };
 }
 
 export interface WorkerBindings {
@@ -16,6 +20,11 @@ export interface WorkerBindings {
   RESEND_API_KEY: string;
   MAIL_FROM: string;
   NODE_ENV?: string;
+  /**
+   * Region for newly created Durable Objects, e.g. "oc" for a Sydney database.
+   * Every API query is a round trip to Postgres, so objects should sit near it.
+   */
+  DO_LOCATION_HINT?: string;
   /** Optional Hyperdrive binding; when present it replaces DATABASE_URL. */
   HYPERDRIVE?: { connectionString: string };
   API: ObjectNamespace;
@@ -50,6 +59,12 @@ export async function withWorkerContext<T>(
   });
 }
 
+/** Stub for a named object, created near the database when a hint is configured. */
+export function objectStub(namespace: ObjectNamespace, name: string, env?: WorkerBindings) {
+  const locationHint = (env ?? workerContext()?.env)?.DO_LOCATION_HINT;
+  return namespace.get(namespace.idFromName(name), locationHint ? { locationHint } : undefined);
+}
+
 export const databaseUrl = (env: WorkerBindings) =>
   env.HYPERDRIVE?.connectionString ?? env.DATABASE_URL;
 
@@ -64,6 +79,7 @@ function requestDatabase() {
       idleTimeoutMillis: 5_000,
       statement_timeout: 20_000,
     }),
+    transactionOptions: TRANSACTION_OPTIONS,
   });
   return context.database;
 }
